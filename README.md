@@ -4,11 +4,13 @@
 
 [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Model variants](#model-variants) · [Experiments](#experiments) · [Input guide](docs/inputs.md)
 
-A model can still read a creatinine trajectory after you hide its mean and maximum. COVAL uses one decision per measurement to mask its summaries, time series and availability flag together. A shared predictor learns from the recorded and reduced views of the same stay. At inference it uses the available record in a single pass.
+A model can still read a creatinine trajectory after you hide its mean and maximum. COVAL uses one decision per measurement to mask its summaries, time series and availability flag together. A shared predictor learns from the recorded and reduced views of the same stay.
 
-![Mortality AUROC under random measurement removal in three intensive care databases, with gains over the unaugmented model under three removal schemes](assets/stress.png)
+[![COVAL framework showing paired-view training, the optional frozen imputer and single-view inference](assets/coval-framework.png)](assets/coval-framework.png)
 
-**How much discrimination survives measurement loss?** At 40% random removal, the mean drop in mortality AUROC was **5.19** percentage points for Clean, **3.79** for Lite and **3.78** for Full. The curves follow the same stays as measurements are hidden. Shading spans five mask draws per nonzero rate for one trained model per setting. Panel (d) compares scores *after* removal.
+**Paired-view training.** The recorded view learns from the observed outcome. The reduced view uses a [mixed target](coval/training.py) that averages the outcome with the recorded view’s predicted probability. Gradients stop at that probability, and the two predictions can differ.
+
+**Feature fusion.** The [encoder](coval/model.py) combines summary embeddings with pooled trajectory embeddings. Lite fills missing summaries with training medians. Full uses a [frozen imputer](coval/paired.py) to estimate them separately for each view. Missing trajectories stay gated off. At inference, the predictor processes just the available record.
 
 ## Quick start
 
@@ -39,13 +41,17 @@ These commands run the Base example and the test suite. The package installs PyT
 | [Lite](coval/paired.py) | Vary removal by stay, align representations and reconstruct hidden summaries | Predictor with the reconstruction head removed |
 | [Full](coval/imputation.py) | Recompute missing summaries in each view using a frozen imputer and maintain an exponential moving average of predictor weights | Averaged predictor and frozen imputer |
 
-The recorded view learns from the observed outcome. By default, the reduced view learns from the average of that outcome and the recorded view's predicted probability. Gradients stop at the probability used as a target. The two views can therefore yield different predictions.
-
 See the [input guide](docs/inputs.md) for tensor shapes, concept mappings, a runnable masking example and checkpoint export.
 
 ## Experiments
 
 The figures summarize evaluations on MIMIC-IV, eICU-CRD, NWICU and Zhejiang eICU, with each database held out in turn. **Clean** uses the recorded view alone. **Independent** masks the three representations separately. **Hard** uses the observed outcome alone for both views. AUROC measures ranking, AP denotes average precision and pp denotes percentage points.
+
+### Robustness to missing measurements
+
+![Mortality AUROC under random measurement removal in three intensive care databases, with gains over the unaugmented model under three removal schemes](assets/stress.png)
+
+At 40% random removal, the mean drop in mortality AUROC was **5.19** percentage points for Clean, **3.79** for Lite and **3.78** for Full. The curves follow the same stays as measurements are hidden. Shading spans five mask draws per nonzero rate for one trained model per setting. Panel (d) compares scores *after* removal.
 
 ### Differences across hospitals
 
